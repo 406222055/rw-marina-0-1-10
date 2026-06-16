@@ -71,6 +71,32 @@
       "status": "pending",
       "serviceNeeds": "需要夜间引导",
       "createdAt": "2026-06-16T02:00:00.000Z"
+    },
+    {
+      "id": "R-1003",
+      "berthId": "B-101",
+      "vesselName": "测试号",
+      "vesselType": "游艇",
+      "ownerName": "测试人",
+      "phone": "13800000000",
+      "startDate": "2026-07-01",
+      "endDate": "2026-07-05",
+      "status": "pending",
+      "serviceNeeds": "",
+      "createdAt": "2026-06-16T10:35:21.266Z"
+    },
+    {
+      "id": "R-1004",
+      "berthId": "B-101",
+      "vesselName": "测试通知号",
+      "vesselType": "游艇",
+      "ownerName": "测试人",
+      "phone": "13800000000",
+      "startDate": "2026-07-10",
+      "endDate": "2026-07-15",
+      "status": "approved",
+      "serviceNeeds": "",
+      "createdAt": "2026-06-16T10:46:18.045Z"
     }
   ],
   "maintenanceOrders": [
@@ -85,6 +111,32 @@
       "handler": "维修一组",
       "createdAt": "2026-06-15T14:20:00.000Z",
       "updatedAt": "2026-06-16T01:10:00.000Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "N-3",
+      "type": "reservation_result",
+      "summary": "预约已通过：测试通知号（东岸 101）",
+      "refId": "R-1004",
+      "read": true,
+      "createdAt": "2026-06-16T10:46:18.052Z"
+    },
+    {
+      "id": "N-2",
+      "type": "reservation_pending",
+      "summary": "新预约待审批：测试通知号（东岸 101）",
+      "refId": "R-1004",
+      "read": true,
+      "createdAt": "2026-06-16T10:46:18.045Z"
+    },
+    {
+      "id": "N-1",
+      "type": "reservation_pending",
+      "summary": "新预约待审批：测试号（东岸 101）",
+      "refId": "R-1003",
+      "read": true,
+      "createdAt": "2026-06-16T10:35:21.266Z"
     }
   ]
 }

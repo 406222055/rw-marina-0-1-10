@@ -33,7 +33,22 @@
             <h1>游轮/游艇泊位预约与维护系统</h1>
             <p>查看泊位占用，登记靠泊预约，跟进维修工单。</p>
           </div>
-          <button id="refreshBtn" class="icon-button" title="刷新数据">↻</button>
+          <div class="topbar-actions">
+            <div class="notification-container">
+              <button id="notificationBtn" class="icon-button" title="消息通知">
+                🔔
+                <span id="notificationBadge" class="notification-badge"></span>
+              </button>
+              <div id="notificationPanel" class="notification-panel">
+                <div class="notification-panel-head">
+                  <strong>消息通知</strong>
+                  <button id="markAllReadBtn" class="text-button">全部已读</button>
+                </div>
+                <div id="notificationList" class="notification-list"></div>
+              </div>
+            </div>
+            <button id="refreshBtn" class="icon-button" title="刷新数据">↻</button>
+          </div>
         </header>
 
         <section class="metrics" aria-label="运营指标">

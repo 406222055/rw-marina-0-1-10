@@ -16,6 +16,15 @@ const stateLabel = {
   urgent: "紧急"
 };
 
+const notificationTypeLabel = {
+  reservation_pending: "待审批预约",
+  reservation_result: "预约审批结果",
+  maintenance_update: "工单状态更新"
+};
+
+const POLL_INTERVAL = 30000;
+let notificationPollTimer = null;
+
 let berths = [];
 let toastTimer = null;
 
@@ -45,6 +54,107 @@ async function request(path, options = {}) {
 
 function tag(status) {
   return `<span class="tag ${status}">${stateLabel[status] || status}</span>`;
+}
+
+function formatTime(isoString) {
+  const date = new Date(isoString);
+  const now = new Date();
+  const diff = now - date;
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  if (hours < 24) return `${hours} 小时前`;
+  if (days < 7) return `${days} 天前`;
+
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  return `${month}-${day} ${hour}:${minute}`;
+}
+
+function renderNotifications(items) {
+  if (!items.length) {
+    $("#notificationList").innerHTML = '<div class="notification-empty">暂无消息</div>';
+    return;
+  }
+  $("#notificationList").innerHTML = items
+    .map(
+      (item) => `
+        <div class="notification-item ${item.read ? "" : "unread"}" data-id="${item.id}">
+          <span class="notification-type ${item.type}">${notificationTypeLabel[item.type] || item.type}</span>
+          <div class="notification-summary">${item.summary}</div>
+          <div class="notification-time">${formatTime(item.createdAt)}</div>
+        </div>
+      `
+    )
+    .join("");
+}
+
+async function loadNotifications() {
+  const items = await request("/notifications?limit=20");
+  renderNotifications(items);
+}
+
+async function refreshUnreadCount() {
+  try {
+    const result = await request("/notifications/unread-count");
+    const badge = $("#notificationBadge");
+    if (result.count > 0) {
+      badge.textContent = result.count > 99 ? "99+" : result.count;
+      badge.classList.add("show");
+    } else {
+      badge.classList.remove("show");
+    }
+  } catch {
+    // Silently ignore poll errors
+  }
+}
+
+function startNotificationPolling() {
+  if (notificationPollTimer) {
+    clearInterval(notificationPollTimer);
+  }
+  refreshUnreadCount();
+  notificationPollTimer = setInterval(refreshUnreadCount, POLL_INTERVAL);
+}
+
+function toggleNotificationPanel() {
+  const panel = $("#notificationPanel");
+  const isOpen = panel.classList.contains("open");
+  if (isOpen) {
+    panel.classList.remove("open");
+  } else {
+    panel.classList.add("open");
+    loadNotifications();
+  }
+}
+
+async function markNotificationRead(id) {
+  try {
+    await request(`/notifications/${encodeURIComponent(id)}/read`, {
+      method: "PATCH"
+    });
+    refreshUnreadCount();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function markAllNotificationsRead() {
+  try {
+    await request("/notifications/read-all", {
+      method: "PATCH"
+    });
+    refreshUnreadCount();
+    loadNotifications();
+    showToast("已全部标记为已读");
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 function renderSummary(summary) {
@@ -217,13 +327,44 @@ function setDefaultDates() {
   document.querySelector('[name="endDate"]').value = format(tomorrow);
 }
 
+function handleNotificationClick(event) {
+  const item = event.target.closest(".notification-item");
+  if (item) {
+    const id = item.dataset.id;
+    if (id && !item.classList.contains("read")) {
+      item.classList.remove("unread");
+      item.classList.add("read");
+      markNotificationRead(id);
+    }
+  }
+}
+
+function handleClickOutside(event) {
+  const container = $(".notification-container");
+  const panel = $("#notificationPanel");
+  if (container && !container.contains(event.target)) {
+    panel.classList.remove("open");
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   $("#reservationForm").addEventListener("submit", submitReservation);
   $("#maintenanceForm").addEventListener("submit", submitMaintenance);
   $("#reservationList").addEventListener("click", handleListAction);
   $("#maintenanceList").addEventListener("click", handleListAction);
-  $("#refreshBtn").addEventListener("click", () => loadData().then(() => showToast("数据已刷新")));
+  $("#refreshBtn").addEventListener("click", () => {
+    loadData().then(() => showToast("数据已刷新"));
+    refreshUnreadCount();
+  });
+  $("#notificationBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleNotificationPanel();
+  });
+  $("#markAllReadBtn").addEventListener("click", markAllNotificationsRead);
+  $("#notificationList").addEventListener("click", handleNotificationClick);
+  document.addEventListener("click", handleClickOutside);
   setDefaultDates();
+  startNotificationPolling();
 
   try {
     await loadData();

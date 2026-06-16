@@ -7,6 +7,7 @@ const PORT = Number(process.env.PORT || 4100);
 const DATA_FILE = path.join(__dirname, "data.json");
 
 const defaultData = {
+  notifications: [],
   berths: [
     {
       id: "B-101",
@@ -104,7 +105,11 @@ function readData() {
   }
 
   const raw = fs.readFileSync(DATA_FILE, "utf8");
-  return JSON.parse(raw);
+  const data = JSON.parse(raw);
+  if (!data.notifications) {
+    data.notifications = [];
+  }
+  return data;
 }
 
 function writeData(data) {
@@ -160,6 +165,19 @@ function requireFields(payload, fields) {
     return `缺少必填字段：${missing.join("、")}`;
   }
   return "";
+}
+
+function addNotification(data, type, summary, refId = null) {
+  const notification = {
+    id: nextId("N", data.notifications),
+    type,
+    summary,
+    refId,
+    read: false,
+    createdAt: new Date().toISOString()
+  };
+  data.notifications.unshift(notification);
+  return notification;
 }
 
 function hasDateConflict(existing, incoming) {
@@ -249,6 +267,20 @@ function getRoutes(req, res, pathname) {
     return true;
   }
 
+  if (pathname === "/api/notifications") {
+    const { searchParams } = new URL(req.url, `http://${req.headers.host}`);
+    const limit = Number(searchParams.get("limit")) || 20;
+    const notifications = data.notifications.slice(0, limit);
+    sendJson(res, 200, notifications);
+    return true;
+  }
+
+  if (pathname === "/api/notifications/unread-count") {
+    const count = data.notifications.filter((item) => !item.read).length;
+    sendJson(res, 200, { count });
+    return true;
+  }
+
   return false;
 }
 
@@ -305,6 +337,12 @@ async function postRoutes(req, res, pathname) {
     }
 
     data.reservations.push(reservation);
+    addNotification(
+      data,
+      "reservation_pending",
+      `新预约待审批：${reservation.vesselName}（${berth.name}）`,
+      reservation.id
+    );
     writeData(data);
     sendJson(res, 201, reservation);
     return true;
@@ -338,6 +376,12 @@ async function postRoutes(req, res, pathname) {
     };
 
     data.maintenanceOrders.push(order);
+    addNotification(
+      data,
+      "maintenance_update",
+      `新维护工单：${order.title}（${berth.name}）`,
+      order.id
+    );
     updateBerthStatus(data);
     writeData(data);
     sendJson(res, 201, order);
@@ -374,7 +418,21 @@ async function patchRoutes(req, res, pathname) {
       }
     }
 
+    const oldStatus = reservation.status;
     reservation.status = payload.status;
+
+    if (oldStatus === "pending" && ["approved", "rejected", "cancelled"].includes(payload.status)) {
+      const berth = data.berths.find((item) => item.id === reservation.berthId);
+      const berthName = berth?.name || reservation.berthId;
+      const statusText = { approved: "已通过", rejected: "已驳回", cancelled: "已取消" }[payload.status];
+      addNotification(
+        data,
+        "reservation_result",
+        `预约${statusText}：${reservation.vesselName}（${berthName}）`,
+        reservation.id
+      );
+    }
+
     writeData(data);
     sendJson(res, 200, reservation);
     return true;
@@ -393,12 +451,49 @@ async function patchRoutes(req, res, pathname) {
       return true;
     }
 
+    const oldStatus = order.status;
     order.status = payload.status;
     order.handler = String(payload.handler || order.handler || "").trim();
     order.updatedAt = new Date().toISOString();
+
+    if (oldStatus !== payload.status) {
+      const berth = data.berths.find((item) => item.id === order.berthId);
+      const berthName = berth?.name || order.berthId;
+      const statusText = { reported: "已报修", processing: "处理中", done: "已完成" }[payload.status];
+      addNotification(
+        data,
+        "maintenance_update",
+        `工单状态更新：${order.title}（${berthName}）→ ${statusText}`,
+        order.id
+      );
+    }
+
     updateBerthStatus(data);
     writeData(data);
     sendJson(res, 200, order);
+    return true;
+  }
+
+  const notificationReadMatch = pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
+  if (notificationReadMatch) {
+    const notification = data.notifications.find((item) => item.id === decodeURIComponent(notificationReadMatch[1]));
+    if (!notification) {
+      sendJson(res, 404, { message: "通知不存在" });
+      return true;
+    }
+    notification.read = true;
+    writeData(data);
+    sendJson(res, 200, notification);
+    return true;
+  }
+
+  if (pathname === "/api/notifications/read-all") {
+    data.notifications.forEach((item) => {
+      item.read = true;
+    });
+    writeData(data);
+    const count = data.notifications.length;
+    sendJson(res, 200, { updated: count });
     return true;
   }
 
